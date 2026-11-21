@@ -36,3 +36,7 @@ benchmarks/results/raw/
 
 # Evaluation runs: full results and transcripts stay local; history.csv and the baseline are committed.
 evals/runs/
+
+# Postman workspace sync metadata (the collection itself lives in docs/postman)
+/postman/
+/.postman/
