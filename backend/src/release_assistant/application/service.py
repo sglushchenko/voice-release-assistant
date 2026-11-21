@@ -133,6 +133,10 @@ class ActionService:
         """Approve and run a pending action. `channel` must be set by the client or transport,
         never taken from model output."""
         pending = await self.get(action_id, owner=owner)
+        if pending.status is PendingStatus.EXPIRED:
+            # A retried confirmation gets the same answer as the first one, so a client cannot
+            # tell "expired" from "already handled" by repeating the request.
+            raise ActionExpiredError(f"Action {action_id!r} expired")
         if pending.status is not PendingStatus.PENDING:
             raise ActionNotPendingError(f"Action {action_id!r} is {pending.status.value}")
         if self._clock() >= pending.expires_at:
