@@ -12,9 +12,10 @@ Paste the agent id into the page and press Start.
 
 ## Measurements
 
-| Run | Model / voice | Agent turn latency (≈ ms) | Notes |
+Run the shared script in [`benchmarks/voice/SCRIPT.md`](../../benchmarks/voice/SCRIPT.md) twice, on the mock backend. At the end press **Copy measurements** on the page and paste the table below. "First word" runs from the end of your question to the assistant starting to speak, so it includes speech-to-text finalisation and any short phrase spoken before a tool runs; compare it only with numbers measured the same way in the other experiments.
+
+| Run | Date | Model / voice | Notes |
 |---|---|---|---|
 |  |  |  |  |
 
-The latency shown on the page is from the last final user transcript to the agent starting to
-speak. It includes speech-to-text finalisation, so only compare numbers measured the same way.
+Paste the copied table for each run here, then add the median first word per question, a correct / partly / no judgement per answer, and the credits used.
