@@ -13,6 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The git hooks stop this locally, but each clone has to enable them; this is the check nobody
+  # can skip. It reads the whole history of what is being built, so it needs a full clone.
+  attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: No commit credits an AI tool
+        run: ./scripts/check-attribution.sh HEAD
+
   backend:
     runs-on: ubuntu-latest
     defaults:

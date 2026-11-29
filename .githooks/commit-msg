@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a commit whose message credits an AI tool. Enable once per clone:
+#   git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/scripts/check-attribution.sh" --message "$1"

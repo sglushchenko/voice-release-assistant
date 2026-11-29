@@ -238,6 +238,12 @@ make eval-compare  # compare the two newest LLM runs case by case
 
 A test fails if `docs/openapi.json` is out of date, and CI runs the same checks plus a container smoke test.
 
+Commits must not credit AI tools as author or co-author. CI rejects them; enable the same check before each commit and push once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 Adding a capability follows the layers: define or extend a port in `domain/ports.py`, implement it in the mock gateway, add a service (and, for writes, an `ActionDefinition` with a risk tier) in `application/`, then expose it in `api/routes/`. Writes never bypass `ActionService`.
 
 ## Roadmap

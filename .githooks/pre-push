@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stops a push that would publish commits crediting an AI tool, including commits made without
+# the commit-msg hook (another clone, a rebase, a GUI client that skips it).
+remote="$1"
+check="$(git rev-parse --show-toplevel)/scripts/check-attribution.sh"
+
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+    # An all-zero local id means the branch is being deleted: nothing is published.
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    "$check" "$local_sha" --not --remotes="$remote" || exit 1
+done
