@@ -6,6 +6,7 @@ import { Conversation } from "@elevenlabs/client";
 import { login } from "./api.js";
 import { clientTools } from "./tools.js";
 import { runDemo } from "./demo.js";
+import { createMeter } from "./measure.js";
 
 const $ = (id) => document.getElementById(id);
 const orb = $("orb");
@@ -16,10 +17,7 @@ $("agent").value = localStorage.getItem("agentId") ?? "";
 let conversation = null;
 let muted = false;
 let mode = "listening";
-// Rough on purpose: from the last final user transcript to the agent starting to speak. It
-// includes the provider's speech-to-text finalisation, so compare it only with numbers measured
-// the same way in the other experiments.
-let lastUserTranscriptAt = null;
+const meter = createMeter();
 
 // ---- view ------------------------------------------------------------------------------
 
@@ -105,8 +103,10 @@ function tracedTools() {
       name,
       async (params) => {
         const finish = addChip(name, params);
+        const started = performance.now();
         const result = await run(params);
         finish(String(result).includes('"error"'));
+        meter.toolFinished(name, (performance.now() - started) / 1000);
         return result;
       },
     ]),
@@ -134,6 +134,8 @@ async function start() {
     return;
   }
   localStorage.setItem("agentId", agentId);
+  meter.reset();
+  $("copy").hidden = true;
   setState("connecting", "Connecting");
   try {
     // Starting a session asks for the microphone; the browser prompt must be accepted once.
@@ -158,13 +160,16 @@ async function start() {
         mode = next;
         if (muted) return;
         setState(next, next === "speaking" ? "Assistant is speaking" : "Listening");
-        if (next === "speaking" && lastUserTranscriptAt !== null) {
-          showLatency(performance.now() - lastUserTranscriptAt);
-          lastUserTranscriptAt = null;
+        if (next === "speaking") {
+          const ms = meter.spoke();
+          if (ms !== null) {
+            showLatency(ms);
+            $("copy").hidden = false;
+          }
         }
       },
       onMessage: ({ role, message }) => {
-        if (role === "user") lastUserTranscriptAt = performance.now();
+        if (role === "user") meter.heard(message);
         addBubble(role === "user" ? "user" : "agent", message);
       },
     });
@@ -180,6 +185,12 @@ async function start() {
 $("talk").addEventListener("click", async () => {
   if (conversation) await conversation.endSession();
   else await start();
+});
+
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(meter.markdown());
+  $("copy").textContent = `Copied ${meter.count()} rows`;
+  setTimeout(() => ($("copy").textContent = "Copy measurements"), 2000);
 });
 
 $("mute").addEventListener("click", () => {

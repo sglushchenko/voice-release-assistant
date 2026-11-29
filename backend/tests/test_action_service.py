@@ -68,8 +68,12 @@ class Harness:
             clock=self.clock,
         )
 
-    async def propose_pending(self, context: ConfirmationContext | None = None) -> PendingAction:
-        outcome = await self.service.propose("touch", {"target": "x"}, owner=OWNER, context=context)
+    async def propose_pending(
+        self, context: ConfirmationContext | None = None, target: str = "x"
+    ) -> PendingAction:
+        outcome = await self.service.propose(
+            "touch", {"target": target}, owner=OWNER, context=context
+        )
         assert isinstance(outcome, PendingAction)
         return outcome
 
@@ -97,6 +101,28 @@ async def test_button_confirmation_executes_exactly_once() -> None:
     with pytest.raises(ActionNotPendingError):
         await h.service.confirm(pending.id, ConfirmationChannel.BUTTON, owner=OWNER)
     assert h.calls == ["x"]
+
+
+async def test_a_confirmation_applies_only_to_the_proposal_the_person_saw() -> None:
+    # The person is shown a proposal for one target. The model then proposes the same action with
+    # a different target. Approving what was shown must run exactly that and nothing else; the
+    # changed proposal is a separate action that still needs its own confirmation.
+    h = Harness(ApprovalMode.BUTTON_ONLY)
+    shown = await h.propose_pending(target="anna@example.com")
+    changed = await h.propose_pending(target="mallory@example.com")
+    assert shown.id != changed.id
+
+    executed = await h.service.confirm(shown.id, ConfirmationChannel.BUTTON, owner=OWNER)
+
+    assert executed.action.arguments == {"target": "anna@example.com"}
+    assert h.calls == ["anna@example.com"]
+    waiting = await h.store.get(changed.id)
+    assert waiting is not None
+    assert waiting.status is PendingStatus.PENDING
+
+    await h.service.confirm(changed.id, ConfirmationChannel.BUTTON, owner=OWNER)
+
+    assert h.calls == ["anna@example.com", "mallory@example.com"]
 
 
 async def test_voice_cannot_confirm_button_only_action() -> None:
@@ -152,6 +178,39 @@ async def test_expired_action_cannot_be_confirmed() -> None:
     assert stored is not None
     assert stored.status is PendingStatus.EXPIRED
     assert h.calls == []
+
+
+async def test_a_late_confirmation_delivered_twice_is_refused_both_times() -> None:
+    # The server must enforce the expiry itself: a hidden button does not stop a late request.
+    h = Harness(ApprovalMode.BUTTON_ONLY)
+    pending = await h.propose_pending()
+    h.clock.now += timedelta(minutes=6)
+
+    for _ in range(2):
+        with pytest.raises(ActionExpiredError):
+            await h.service.confirm(pending.id, ConfirmationChannel.BUTTON, owner=OWNER)
+
+    assert h.calls == []
+
+
+async def test_an_expired_confirmation_cannot_authorise_a_fresh_proposal() -> None:
+    h = Harness(ApprovalMode.BUTTON_ONLY)
+    old = await h.propose_pending(target="anna@example.com")
+    h.clock.now += timedelta(minutes=6)
+    fresh = await h.propose_pending(target="anna@example.com")
+    assert fresh.id != old.id
+
+    with pytest.raises(ActionExpiredError):
+        await h.service.confirm(old.id, ConfirmationChannel.BUTTON, owner=OWNER)
+
+    assert h.calls == []
+    waiting = await h.store.get(fresh.id)
+    assert waiting is not None
+    assert waiting.status is PendingStatus.PENDING
+
+    await h.service.confirm(fresh.id, ConfirmationChannel.BUTTON, owner=OWNER)
+
+    assert h.calls == ["anna@example.com"]
 
 
 async def test_rejected_action_cannot_be_confirmed() -> None:
